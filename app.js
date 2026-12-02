@@ -40,6 +40,7 @@ const ICONES = {
   lixo: 'M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z',
   foto: 'M9 3 7.17 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.17L15 3H9zm3 5a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
   seta: 'M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z',
+  copiar: 'M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11v14z',
 };
 
 function icone(nome) {
@@ -300,6 +301,53 @@ const CAMPOS = [
   ['observacoes', 'Observações'],
 ];
 
+const LIGACOES = new Set(['de', 'do', 'da', 'dos', 'das', 'com', 'para', 'em', 'no', 'na', 'e', 'a', 'o']);
+
+/** Singular, igual ao app ("Mancais LA" → "Mancal LA"). */
+function singular(nome) {
+  let ligou = false;
+  return String(nome).split(' ').map(p => {
+    if (ligou || (ligou = LIGACOES.has(p.toLowerCase()))) return p;
+    if (p.length <= 3 || /\d/.test(p) || p === p.toUpperCase()) return p;
+    const l = p.toLowerCase();
+    const corta = (n, fim) => p.slice(0, p.length - n) + fim;
+    if (l.endsWith('ões') || l.endsWith('ães')) return corta(3, 'ão');
+    if (l.endsWith('ais')) return corta(3, 'al');
+    if (l.endsWith('éis') || l.endsWith('eis')) return corta(3, 'el');
+    if (l.endsWith('óis') || l.endsWith('ois')) return corta(3, 'ol');
+    if (l.endsWith('uis')) return corta(3, 'ul');
+    if (l.endsWith('ns')) return corta(2, 'm');
+    if (l.endsWith('res') || l.endsWith('zes')) return corta(2, '');
+    if (l.endsWith('s') && !l.endsWith('ss')) return corta(1, '');
+    return p;
+  }).join(' ');
+}
+
+const chaveNome = s => normalizar(singular(String(s).trim()));
+const nomeUsado = (nome, lista, excetoId) => lista.some(x => x.id !== excetoId && chaveNome(x.nome) === chaveNome(nome));
+
+/** "Dobradeira 1" → "Dobradeira 2"; "Cilindro" → "Cilindro 2". */
+function proximoNome(nome, lista) {
+  const m = /^(.*?)(\d+)$/.exec(String(nome).trim());
+  const base = m ? m[1] : `${String(nome).trim()} `;
+  let n = m ? Number(m[2]) + 1 : 2;
+  while (nomeUsado(`${base}${n}`, lista)) n++;
+  return `${base}${n}`;
+}
+
+/** Cópia com códigos novos e sem as fotos (são do equipamento de verdade). */
+function copiarNo(no) {
+  const c = structuredClone(no);
+  const renovar = n => {
+    n.id = novoId();
+    delete n.fotos;
+    for (const s of n.servicos || []) s.id = novoId();
+    for (const f of n.filhos || []) renovar(f);
+  };
+  renovar(c);
+  return c;
+}
+
 const caminhoPlano = id => `planos/${String(id).replace(/[^A-Za-z0-9_-]/g, '_')}.json`;
 
 function todos(doc) {
@@ -429,7 +477,11 @@ function aplicar(doc, op, reaplicar = false) {
         if (!a) return false;
         lista = a.no.filhos || (a.no.filhos = []);
       }
-      if (!lista.some(x => x.id === op.no.id)) lista.push(structuredClone(op.no));
+      if (!lista.some(x => x.id === op.no.id)) {
+        const i = op.depois ? lista.findIndex(x => x.id === op.depois) : -1;
+        if (i >= 0) lista.splice(i + 1, 0, structuredClone(op.no));
+        else lista.push(structuredClone(op.no));
+      }
       return true;
     }
     case 'apagarNo': {
@@ -730,9 +782,10 @@ function campo(valor, { chave, rotulo, classe = '', lista, aoSalvar, obrigatorio
     const v = i.value.trim();
     if (v === i.dataset.original) return;
     if (obrigatorio && !v) { i.value = i.dataset.original; return; }
+    const antes = i.dataset.original;
     i.dataset.original = v;
     i.value = v;
-    aoSalvar(v);
+    if (aoSalvar(v) === false) i.value = i.dataset.original = antes;
   });
   return i;
 }
@@ -743,7 +796,15 @@ function campoNome(n) {
   const rotulo = ROTULO[n.nivel] || 'Item';
   return campo(n.nome, {
     chave: `${n.id}:nome`, rotulo: `Nome: ${rotulo.toLowerCase()}`, classe: 'nome', obrigatorio: true,
-    aoSalvar: v => mudar({ t: 'campoNo', id: n.id, campo: 'nome', valor: v }),
+    aoSalvar: v => {
+      const a = acharNo(app.atual.doc, n.id);
+      if (a && nomeUsado(v, a.lista, n.id)) {
+        avisar(`Já existe "${v}" aqui. Complete o nome para diferenciar (ex.: LA, LOA, lado esquerdo).`);
+        return false;
+      }
+      mudar({ t: 'campoNo', id: n.id, campo: 'nome', valor: v });
+      return true;
+    },
   });
 }
 
@@ -771,6 +832,26 @@ function botaoAdicionar(pai, nivel) {
   }, icone('mais'), ROTULO[nivel]);
 }
 
+function botaoDuplicar(n) {
+  return el('button', {
+    class: 'icone', type: 'button', title: `Duplicar ${n.nome}`, 'aria-label': `Duplicar ${n.nome}`,
+    onclick: () => duplicarNo(n),
+  }, icone('copiar'));
+}
+
+function duplicarNo(n) {
+  const a = acharNo(app.atual.doc, n.id);
+  if (!a) return;
+  const nome = prompt(`Nome da cópia de "${n.nome}" (fica logo abaixo, com tudo o que tem dentro, menos as fotos):`, proximoNome(n.nome, a.lista));
+  if (nome == null || !nome.trim()) return;
+  if (nomeUsado(nome, a.lista)) { avisar(`Já existe "${nome.trim()}" aqui. Escolha outro nome.`); return; }
+  const copia = copiarNo(n);
+  copia.nome = nome.trim();
+  for (const x of [copia, ...todos({ areas: [copia] }).map(y => y.no)]) if (x.nivel === 'conjunto') app.fechados.delete(x.id);
+  mudar({ t: 'novoNo', pai: a.pai ? a.pai.id : null, no: copia, depois: n.id }, true);
+  focarNome(copia.id);
+}
+
 function botaoApagar(n) {
   return el('button', {
     class: 'icone perigo', type: 'button', title: `Apagar ${n.nome}`, 'aria-label': `Apagar ${n.nome}`,
@@ -793,7 +874,7 @@ function vArea(n, filtrando) {
   return el('section', { class: 'area no', dataset: { id: n.id, busca: textoBusca(n.nome) } },
     el('div', { class: 'linha' },
       el('span', { class: 'rotulo', text: 'Área -' }), campoNome(n),
-      el('div', { class: 'acoes' }, botaoAdicionar(n, 'setor'), botaoApagar(n))),
+      el('div', { class: 'acoes' }, botaoAdicionar(n, 'setor'), botaoDuplicar(n), botaoApagar(n))),
     setores.map(s => vSetor(s, filtrando)),
     !setores.length && vazio('Nenhum setor ainda'));
 }
@@ -803,7 +884,7 @@ function vSetor(n, filtrando) {
   return el('section', { class: 'setor no', dataset: { id: n.id, busca: textoBusca(n.nome) } },
     el('div', { class: 'linha' },
       el('span', { class: 'rotulo', text: 'Setor -' }), campoNome(n),
-      el('div', { class: 'acoes' }, botaoAdicionar(n, 'conjunto'), botaoApagar(n))),
+      el('div', { class: 'acoes' }, botaoAdicionar(n, 'conjunto'), botaoDuplicar(n), botaoApagar(n))),
     conjuntos.map(c => vConjunto(c, filtrando)),
     !conjuntos.length && vazio('Nenhum conjunto ainda'));
 }
@@ -824,7 +905,7 @@ function vConjunto(n, filtrando) {
           class: 'contagem',
           text: `${contar(eqs, 'equipamento')} equip. · ${contar(eqs, 'item')} itens · ${contarServicos(eqs)} serviços`,
         })),
-      el('div', { class: 'acoes' }, botaoAdicionar(n, 'equipamento'), botaoApagar(n))),
+      el('div', { class: 'acoes' }, botaoAdicionar(n, 'equipamento'), botaoDuplicar(n), botaoApagar(n))),
     aberto && el('div', { class: 'corpo' },
       eqs.map((e, i) => vEquipamento(e, i + 1)),
       !eqs.length && vazio('Nenhum equipamento ainda')));
@@ -835,7 +916,7 @@ function vEquipamento(n, numero) {
   return el('section', { class: 'equip no', dataset: { id: n.id, busca: textoBusca(n.nome) } },
     el('div', { class: 'linha' },
       el('span', { class: 'rotulo', text: 'Equipamento:' }), el('span', { class: 'numero', text: `${numero} -` }), campoNome(n),
-      el('div', { class: 'acoes' }, botaoFotos(n), botaoAdicionar(n, 'item'), botaoApagar(n))),
+      el('div', { class: 'acoes' }, botaoFotos(n), botaoAdicionar(n, 'item'), botaoDuplicar(n), botaoApagar(n))),
     itens.map((it, i) => vItem(it, i + 1)),
     !itens.length && vazio('Nenhum item ainda'));
 }
@@ -853,7 +934,7 @@ function vItem(n, numero) {
       botaoFotos(n),
       el('button', { class: 'icone', type: 'button', title: `Acrescentar serviço em ${n.nome}`, onclick: () => adicionarServico(n) },
         icone('mais'), 'Serviço'),
-      botaoApagar(n))),
+      botaoDuplicar(n), botaoApagar(n))),
   servicos.length ? vServicos(n, servicos) : vazio('Nenhum serviço ainda'));
 }
 
