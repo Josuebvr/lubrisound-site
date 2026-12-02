@@ -348,6 +348,42 @@ function multiplicarQuantidade(q, vezes) {
   return m[2] ? `${numero} ${m[2]}` : numero;
 }
 
+/** "1000 horas" → "41 dias" (para baixo; menos de um dia vira 1 dia), igual ao app. */
+function frequenciaEmDias(texto) {
+  const m = /^\s*(\d+(?:[.,]\d+)?)\s*(?:horas?|hrs?|h)\s*$/i.exec(texto || '');
+  if (!m) return texto;
+  const dias = Math.max(1, Math.floor(Number(m[1].replace(',', '.')) / 24));
+  return dias === 1 ? '1 dia' : `${dias} dias`;
+}
+
+const GRAMAS_POR_BOMBADA = 1.5;
+const numeroBr = v => String(Math.round(v * 1000) / 1000).replace('.', ',');
+
+/** Quantidade nas unidades do Lubrisoft (gr e lt), igual ao app. */
+function quantidadePadrao(texto) {
+  const m = /^\s*(\d+(?:[.,]\d+)?)\s*(litros?|lts?|l|mililitros?|ml|gramas?|grs?|g|quilos?|kgs?|bombadas?)\s*$/i.exec(texto || '');
+  if (!m) return texto;
+  const v = Number(m[1].replace(',', '.'));
+  const u = m[2].toLowerCase();
+  if (u.startsWith('k') || u.startsWith('q')) return `${numeroBr(v * 1000)} gr`;
+  if (u.startsWith('m')) return `${numeroBr(v / 1000)} lt`;
+  if (u.startsWith('b')) return `${numeroBr(v * GRAMAS_POR_BOMBADA)} gr`;
+  if (u.startsWith('l')) return `${numeroBr(v)} lt`;
+  return `${numeroBr(v)} gr`;
+}
+
+/** Execução em 00:00 (segundos arredondam para cima), igual ao app. */
+function execucaoPadrao(texto) {
+  const m = /^\s*(\d+(?:[.,]\d+)?)\s*(segundos?|seg|s|minutos?|min|horas?|h)\s*$/i.exec(texto || '');
+  if (!m) return texto;
+  const v = Number(m[1].replace(',', '.'));
+  const u = m[2].toLowerCase();
+  const min = u.startsWith('s') ? Math.max(1, Math.ceil(v / 60)) : u.startsWith('h') ? Math.round(v * 60) : Math.round(v);
+  return `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+}
+
+const PADRONIZAR = { frequencia: t => frequenciaEmDias(t), execucao: t => execucaoPadrao(t), quantidade: t => quantidadePadrao(t), volume: t => quantidadePadrao(t) };
+
 /** Volume = quantidade por ponto × número de itens. Só mexe em volume vazio
  *  ou já calculado; o digitado fica. */
 function calcularVolumes(no) {
@@ -381,7 +417,7 @@ function aplicar(doc, op, reaplicar = false) {
     case 'campoServ': {
       const a = acharServico(doc, op.id);
       if (!a) return false;
-      a.serv[op.campo] = op.valor;
+      a.serv[op.campo] = PADRONIZAR[op.campo] ? PADRONIZAR[op.campo](op.valor) : op.valor;
       if (op.campo === 'volume') delete a.serv.volumeAuto; // digitado: vale o que foi escrito
       calcularVolumes(a.no);
       return true;
@@ -883,8 +919,10 @@ function mostrarVolumes(op) {
   const no = op.t === 'campoNo' ? acharNo(app.atual.doc, op.id)?.no
     : op.t === 'campoServ' ? acharServico(app.atual.doc, op.id)?.no : null;
   for (const s of no?.servicos || []) {
-    const e = document.querySelector(`[data-chave="${CSS.escape(`${s.id}:volume`)}"]`);
-    if (e && document.activeElement !== e) e.value = e.dataset.original = s.volume || '';
+    for (const k of Object.keys(PADRONIZAR)) {
+      const e = document.querySelector(`[data-chave="${CSS.escape(`${s.id}:${k}`)}"]`);
+      if (e && document.activeElement !== e) e.value = e.dataset.original = s[k] || '';
+    }
   }
 }
 
