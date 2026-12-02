@@ -339,6 +339,27 @@ function contarServicos(lista) {
   return c;
 }
 
+/** "20 gr" × 2 → "40 gr" (igual ao app). Null se não der para calcular. */
+function multiplicarQuantidade(q, vezes) {
+  const m = /^\s*(\d+(?:[.,]\d+)?)\s*([^\d]*?)\s*$/.exec(q || '');
+  if (!m) return null;
+  const t = Math.round(Number(m[1].replace(',', '.')) * vezes * 1000) / 1000;
+  const numero = String(t).replace('.', ',');
+  return m[2] ? `${numero} ${m[2]}` : numero;
+}
+
+/** Volume = quantidade por ponto × número de itens. Só mexe em volume vazio
+ *  ou já calculado; o digitado fica. */
+function calcularVolumes(no) {
+  const itens = no.quantidade;
+  for (const s of no.servicos || []) {
+    if (s.volume && !s.volumeAuto) continue;
+    const v = itens >= 1 ? multiplicarQuantidade(s.quantidade, itens) : null;
+    if (v != null) { s.volume = v; s.volumeAuto = true; }
+    else if (s.volumeAuto) { s.volume = ''; delete s.volumeAuto; }
+  }
+}
+
 /**
  * Aplica uma mudança no plano. Ao [reaplicar] por cima de uma versão nova
  * vinda do celular, apagar só vale se o celular não mexeu no que ia ser
@@ -354,12 +375,15 @@ function aplicar(doc, op, reaplicar = false) {
       if (!a) return false;
       if (op.campo === 'quantidade' && op.valor == null) delete a.no.quantidade;
       else a.no[op.campo] = op.valor;
+      if (op.campo === 'quantidade') calcularVolumes(a.no);
       return true;
     }
     case 'campoServ': {
       const a = acharServico(doc, op.id);
       if (!a) return false;
       a.serv[op.campo] = op.valor;
+      if (op.campo === 'volume') delete a.serv.volumeAuto; // digitado: vale o que foi escrito
+      calcularVolumes(a.no);
       return true;
     }
     case 'novoNo': {
@@ -847,8 +871,21 @@ function mudar(op, redesenhar = false) {
   if (!a || !aplicar(a.doc, op)) return;
   a.ops.push(op);
   if (redesenhar) desenharPlano();
-  else $('#resumo-plano').textContent = resumo(a.doc);
+  else {
+    $('#resumo-plano').textContent = resumo(a.doc);
+    mostrarVolumes(op);
+  }
   agendarSalvar();
+}
+
+/** Depois de mudar quantidade, mostra o volume recalculado sem redesenhar. */
+function mostrarVolumes(op) {
+  const no = op.t === 'campoNo' ? acharNo(app.atual.doc, op.id)?.no
+    : op.t === 'campoServ' ? acharServico(app.atual.doc, op.id)?.no : null;
+  for (const s of no?.servicos || []) {
+    const e = document.querySelector(`[data-chave="${CSS.escape(`${s.id}:volume`)}"]`);
+    if (e && document.activeElement !== e) e.value = e.dataset.original = s.volume || '';
+  }
 }
 
 function agendarSalvar(ms = 700) {
