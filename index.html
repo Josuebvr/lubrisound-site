@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Lubrisound · Planos</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23FCE46F' d='M12 2c-5.33 4.55-8 8.48-8 11.8 0 4.98 3.8 8.2 8 8.2s8-3.22 8-8.2c0-3.32-2.67-7.25-8-11.8z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="estilo.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header class="topo">
+  <a class="marca" href="#/" aria-label="Lubrisound, lista de planos">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c-5.33 4.55-8 8.48-8 11.8 0 4.98 3.8 8.2 8 8.2s8-3.22 8-8.2c0-3.32-2.67-7.25-8-11.8z"/></svg>
+    <span>Lubrisound</span>
+  </a>
+  <p id="status" class="status" role="status" aria-live="polite"></p>
+  <button id="sair" class="botao discreto" type="button" hidden>Sair</button>
+</header>
+
+<main id="conteudo">
+  <section id="tela-conectar" class="tela" hidden>
+    <div class="cartao conectar">
+      <h1>Planos de lubrificação</h1>
+      <p class="apagado">Veja e edite os planos do Lubrisound. O que você muda aqui chega aos celulares sozinho, e o que muda nos celulares aparece aqui.</p>
+      <form id="form-conectar" novalidate>
+        <label for="repo">Repositório do backup (dono/nome)</label>
+        <input id="repo" name="repo" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="dono/nome" required>
+        <label for="token">Chave de acesso (token)</label>
+        <input id="token" name="token" type="password" autocomplete="off" required>
+        <label class="marcar"><input id="lembrar" type="checkbox" checked> Lembrar neste navegador</label>
+        <button class="botao principal" type="submit">Entrar</button>
+        <p id="erro-conectar" class="erro" role="alert"></p>
+      </form>
+      <details class="ajuda">
+        <summary>Como criar a chave</summary>
+        <ol>
+          <li>No GitHub: Settings › Developer settings › Personal access tokens › Fine-grained tokens › Generate new token.</li>
+          <li>Repository access: Only select repositories › escolha só o repositório do backup.</li>
+          <li>Permissions › Repository permissions › Contents: Read and write.</li>
+          <li>Gere, copie e cole aqui. Use uma chave só para o site: se perder o acesso a este computador, apague só ela no GitHub.</li>
+        </ol>
+        <p class="apagado">A chave fica só neste navegador e só é enviada ao GitHub.</p>
+      </details>
+    </div>
+  </section>
+
+  <section id="tela-planos" class="tela" hidden>
+    <div class="barra">
+      <h1>Planos</h1>
+      <input id="busca-planos" class="busca" type="search" placeholder="Procurar plano" aria-label="Procurar plano">
+    </div>
+    <div id="lista-planos" class="grade-planos"></div>
+    <p class="apagado nota">Atualiza sozinho. Planos apagados num celular continuam aqui.</p>
+  </section>
+
+  <section id="tela-plano" class="tela" hidden>
+    <div class="barra barra-plano">
+      <a class="botao discreto" href="#/">‹ Planos</a>
+      <input id="nome-plano" class="nome-plano" aria-label="Nome do plano" autocomplete="off">
+      <div class="ferramentas">
+        <input id="busca-plano" class="busca" type="search" placeholder="Procurar no plano" aria-label="Procurar no plano">
+        <button id="abrir-todos" class="botao discreto" type="button">Abrir todos</button>
+        <button id="fechar-todos" class="botao discreto" type="button">Fechar todos</button>
+        <button id="nova-area" class="botao" type="button">+ Área</button>
+      </div>
+    </div>
+    <p id="resumo-plano" class="apagado resumo"></p>
+    <div id="arvore" class="arvore"></div>
+  </section>
+</main>
+
+<dialog id="janela-fotos" aria-labelledby="titulo-fotos">
+  <div class="cab-janela">
+    <h2 id="titulo-fotos">Fotos</h2>
+    <button class="botao discreto" type="button" data-fechar>Fechar</button>
+  </div>
+  <div id="grade-fotos" class="grade-fotos"></div>
+</dialog>
+
+<div id="sugestoes" hidden></div>
+</body>
+</html>
