@@ -199,12 +199,13 @@ function textoDeBase64(b64) {
   return new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
 }
 
-function base64DeTexto(texto) {
-  const b = new TextEncoder().encode(texto);
+function base64DeBytes(b) {
   let bin = '';
   for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
   return btoa(bin);
 }
+
+const base64DeTexto = texto => base64DeBytes(new TextEncoder().encode(texto));
 
 function validarPlano(texto) {
   let j;
@@ -280,15 +281,27 @@ async function gravarPlano(caminho, doc, sha) {
   return (await r.json()).content.sha;
 }
 
-const fotosAbertas = new Map(); // nome → endereço local da imagem
+const fotosAbertas = new Map(); // nome → { url (endereço local da imagem), bytes }
 
-async function enderecoFoto(nome) {
+function guardarFotoAberta(nome, bytes) {
+  const f = { url: URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' })), bytes };
+  fotosAbertas.set(nome, f);
+  return f;
+}
+
+async function abrirFoto(nome) {
   if (fotosAbertas.has(nome)) return fotosAbertas.get(nome);
   const r = await pedir('GET', `/repos/${cfg.repo}/contents/fotos/${encodeURIComponent(nome)}`, { cru: true });
   if (!r.ok) throw falha(r.status);
-  const u = URL.createObjectURL(new Blob([await r.arrayBuffer()], { type: 'image/jpeg' }));
-  fotosAbertas.set(nome, u);
-  return u;
+  return guardarFotoAberta(nome, new Uint8Array(await r.arrayBuffer()));
+}
+
+/** Foto nova (nome que ainda não existe na nuvem). */
+async function gravarFoto(nome, bytes) {
+  const r = await pedir('PUT', `/repos/${cfg.repo}/contents/fotos/${encodeURIComponent(nome)}`, {
+    corpo: { message: 'Foto editada (site)', content: base64DeBytes(bytes) },
+  });
+  if (r.status !== 200 && r.status !== 201) throw falha(r.status);
 }
 
 /* ================================================================ plano */
@@ -512,6 +525,18 @@ function aplicar(doc, op, reaplicar = false) {
       if (!a.lista.length) delete a.no.servicos;
       return true;
     }
+    case 'trocarFoto': { // foto editada no lugar da original, com o mesmo código F
+      const a = acharNo(doc, op.id);
+      const i = a ? (a.no.fotos || []).indexOf(op.antes) : -1;
+      if (i < 0) return false; // a foto saiu do plano no celular
+      a.no.fotos[i] = op.depois;
+      const cods = a.no.fotosCodigo;
+      if (cods && cods[op.antes] != null) {
+        cods[op.depois] = cods[op.antes];
+        delete cods[op.antes];
+      }
+      return true;
+    }
     default:
       return false;
   }
@@ -603,7 +628,8 @@ function sair(mensagem) {
   app.listaCarregada = false;
   arvoreCache = null;
   versoes.clear();
-  for (const u of fotosAbertas.values()) URL.revokeObjectURL(u);
+  fecharEditor(true);
+  for (const f of fotosAbertas.values()) URL.revokeObjectURL(f.url);
   fotosAbertas.clear();
   status();
   $('#repo').value = cfg.repo || '';
@@ -996,9 +1022,10 @@ function aplicarFiltro() {
 
 let timerSalvar = null;
 
+/** Aplica e agenda a gravação. Devolve false se a mudança não coube. */
 function mudar(op, redesenhar = false) {
   const a = app.atual;
-  if (!a || !aplicar(a.doc, op)) return;
+  if (!a || !aplicar(a.doc, op)) return false;
   a.ops.push(op);
   if (redesenhar) desenharPlano();
   else {
@@ -1006,6 +1033,7 @@ function mudar(op, redesenhar = false) {
     mostrarVolumes(op);
   }
   agendarSalvar();
+  return true;
 }
 
 /** Depois de mudar quantidade, mostra o volume recalculado sem redesenhar. */
@@ -1162,22 +1190,33 @@ function nomeFotoExportada(n, nome, eq) {
   return eq ? `${tagOuCodigo(eq) || 'SEM-CODIGO'}_${dono}_${cod}.jpg` : `${dono}_GERAL_${cod}.jpg`;
 }
 
+let fotosMostradas = 0; // a janela de fotos aberta por último
+
 async function mostrarFotos(n, eq) {
   const janela = $('#janela-fotos');
+  const vez = ++fotosMostradas;
   $('#titulo-fotos').textContent = `Fotos ${eq ? 'do item' : 'do equipamento'} · ${n.nome}`;
   const grade = $('#grade-fotos');
   grade.replaceChildren();
-  janela.showModal();
+  if (!janela.open) janela.showModal();
   for (const nome of n.fotos || []) {
     if (!/^[A-Za-z0-9_-]+\.jpg$/.test(nome)) continue;
+    if (vez !== fotosMostradas) return;
     const fig = el('figure', { class: 'carregando' });
     grade.append(fig);
     try {
-      const u = await enderecoFoto(nome);
+      const f = await abrirFoto(nome);
       const nomeArquivo = nomeFotoExportada(n, nome, eq);
-      fig.append(el('a', { href: u, target: '_blank', rel: 'noopener', title: 'Abrir a foto inteira' },
-        el('img', { src: u, alt: `Foto de ${n.nome}` })),
-      el('figcaption', {}, el('a', { href: u, download: nomeArquivo, text: nomeArquivo, title: 'Baixar com este nome' })));
+      const editada = lerComentarioJpeg(f.bytes)?.marcas?.length > 0;
+      const grande = f.bytes.length > FOTO_MAX;
+      fig.append(el('a', { href: f.url, target: '_blank', rel: 'noopener', title: 'Abrir a foto inteira' },
+        el('img', { src: f.url, alt: `Foto de ${n.nome}` })),
+      el('figcaption', {},
+        el('a', { href: f.url, download: nomeArquivo, text: nomeArquivo, title: 'Baixar com este nome' }),
+        el('div', { class: 'info-foto' },
+          el('span', { class: grande ? 'grande' : '', text: kb(f.bytes.length), title: grande ? 'Mais de 300 KB' : null }),
+          editada && el('span', { class: 'editada', text: 'com setas' }),
+          el('button', { class: 'botao', type: 'button', onclick: () => abrirEditor(n.id, eq?.id, nome) }, 'Editar'))));
     } catch (e) {
       fig.append(el('p', { class: 'vazio', text: e.tipo === 'naoachou' ? 'Foto ainda não chegou à nuvem.' : 'Não consegui abrir.' }));
     }
@@ -1273,6 +1312,8 @@ function ligarEventos() {
   janela.addEventListener('click', ev => {
     if (ev.target === janela || ev.target.closest('[data-fechar]')) janela.close();
   });
+  janela.addEventListener('close', () => { fotosMostradas++; });
+  ligarEditor();
 
   setInterval(olhar, 8000);
   document.addEventListener('visibilitychange', olhar);

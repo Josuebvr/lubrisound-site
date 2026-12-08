@@ -436,3 +436,116 @@ dialog::backdrop { background: #000a; }
 
 /* --------------------------------------- etiqueta QR: o nó lido fica em destaque */
 .no.destaque { outline: 3px solid var(--amarelo); outline-offset: 4px; border-radius: var(--raio); transition: outline-color .4s; }
+
+/* ------------------------------------------------------ fotos: tamanho e editar */
+#grade-fotos .info-foto {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-top: 6px;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  color: var(--apagado);
+}
+#grade-fotos .info-foto .grande { color: var(--erro); font-weight: 600; }
+#grade-fotos .info-foto .editada { color: var(--ok); }
+#grade-fotos .info-foto .botao { min-height: 30px; padding: 3px 12px; }
+
+/* ------------------------------------------------------------ editor de fotos */
+dialog.janela-editor {
+  width: 100vw;
+  height: 100vh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--fundo);
+}
+dialog.janela-editor[open] { display: flex; flex-direction: column; }
+
+.cab-editor {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--borda);
+  background: var(--superficie);
+}
+.cab-editor h2 { margin: 0; font-size: 18px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; outline: none; }
+.info-editor { margin-left: auto; color: var(--apagado); font-size: 13px; white-space: nowrap; }
+
+.corpo-editor { flex: 1; min-height: 0; display: grid; grid-template-columns: 290px 1fr; }
+
+.painel-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px;
+  border-right: 1px solid var(--borda);
+  background: var(--superficie);
+}
+
+.itens-editor { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.itens-editor .vazio { margin: 4px 0; }
+.item-editor { display: flex; align-items: center; gap: 2px; border: 1px solid transparent; border-radius: 10px; }
+.item-editor:hover { background: var(--superficie-3); }
+.item-editor.ativo { border-color: var(--amarelo); background: var(--superficie-2); }
+.item-editor .escolher {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 7px 8px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.item-editor .num {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--cor, var(--amarelo));
+  color: #161a1f;
+  font-weight: 800;
+}
+.item-editor .nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item-editor.ativo .nome { font-weight: 700; }
+.item-editor .info { flex: none; color: var(--apagado); font-size: 12px; }
+
+.opcoes-editor { display: grid; gap: 12px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--borda); }
+.opcao { display: grid; justify-items: start; gap: 6px; }
+.opcao.em-linha { display: flex; align-items: center; justify-content: space-between; }
+.opcao .marcar { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+
+.segmentos { display: inline-flex; overflow: hidden; border: 1px solid var(--borda-forte); border-radius: 999px; }
+.segmentos button {
+  min-width: 38px;
+  padding: 5px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--apagado);
+  cursor: pointer;
+}
+.segmentos button + button { border-left: 1px solid var(--borda); }
+.segmentos button:hover { background: var(--superficie-3); color: var(--texto); }
+.segmentos button[aria-pressed="true"] { background: var(--amarelo); color: var(--sobre-amarelo); font-weight: 700; }
+
+.botao:disabled { opacity: .5; cursor: default; }
+
+.palco-editor { display: grid; place-items: center; min-width: 0; min-height: 0; overflow: hidden; background: #0c0f13; }
+#tela-editor { display: block; touch-action: none; cursor: crosshair; box-shadow: 0 8px 30px #000a; }
+
+@media (max-width: 760px) {
+  .corpo-editor { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .painel-editor { max-height: 40vh; border-right: 0; border-bottom: 1px solid var(--borda); }
+  .info-editor { display: none; }
+}

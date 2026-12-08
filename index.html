@@ -3,12 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self' https://api.github.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
+<meta name="theme-color" content="#171b20">
 <title>Lubrisound · Planos</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23FCE46F' d='M12 2c-5.33 4.55-8 8.48-8 11.8 0 4.98 3.8 8.2 8 8.2s8-3.22 8-8.2c0-3.32-2.67-7.25-8-11.8z'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="estilo.css">
+<script src="editor.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
@@ -65,6 +68,7 @@
         <input id="busca-plano" class="busca" type="search" placeholder="Procurar no plano" aria-label="Procurar no plano">
         <button id="abrir-todos" class="botao discreto" type="button">Abrir todos</button>
         <button id="fechar-todos" class="botao discreto" type="button">Fechar todos</button>
+        <button id="reduzir-fotos" class="botao discreto" type="button" title="Deixar as fotos com no máximo 300 KB">Reduzir fotos</button>
         <button id="nova-area" class="botao" type="button">+ Área</button>
       </div>
     </div>
@@ -79,6 +83,43 @@
     <button class="botao discreto" type="button" data-fechar>Fechar</button>
   </div>
   <div id="grade-fotos" class="grade-fotos"></div>
+</dialog>
+
+<dialog id="janela-editor" class="janela-editor" aria-labelledby="titulo-editor">
+  <div class="cab-editor">
+    <h2 id="titulo-editor" tabindex="-1" autofocus>Foto</h2>
+    <span id="info-editor" class="info-editor"></span>
+    <button id="cancelar-editor" class="botao discreto" type="button">Cancelar</button>
+    <button id="salvar-editor" class="botao principal" type="button">Salvar</button>
+  </div>
+  <div class="corpo-editor">
+    <aside class="painel-editor">
+      <ol id="itens-editor" class="itens-editor" aria-label="Itens"></ol>
+      <div class="opcoes-editor">
+        <div class="opcao">
+          <span class="rotulo">Quadrados</span>
+          <div id="grade-editor" class="segmentos">
+            <button type="button" data-grade="6">Grandes</button>
+            <button type="button" data-grade="10">Médios</button>
+            <button type="button" data-grade="16">Pequenos</button>
+          </div>
+        </div>
+        <div class="opcao">
+          <span class="rotulo">Setas</span>
+          <div class="segmentos">
+            <button id="menor-editor" type="button" aria-label="Setas menores" title="Menores">−</button>
+            <button id="maior-editor" type="button" aria-label="Setas maiores" title="Maiores">+</button>
+          </div>
+        </div>
+        <div class="opcao em-linha">
+          <label class="marcar"><input id="ver-grade" type="checkbox" checked> Grade</label>
+          <button id="desfazer-editor" class="botao discreto" type="button" title="Ctrl+Z">Desfazer</button>
+        </div>
+      </div>
+      <p id="erro-editor" class="erro" role="alert"></p>
+    </aside>
+    <div id="palco-editor" class="palco-editor"><canvas id="tela-editor"></canvas></div>
+  </div>
 </dialog>
 
 <div id="sugestoes" hidden></div>
