@@ -341,7 +341,9 @@ function copiarNo(no) {
   const renovar = n => {
     n.id = novoId();
     delete n.fotos;
-    for (const s of n.servicos || []) s.id = novoId();
+    delete n.fotosCodigo;
+    delete n.codigo; // o celular dá um código novo
+    for (const s of n.servicos || []) { s.id = novoId(); delete s.codigo; }
     for (const f of n.filhos || []) renovar(f);
   };
   renovar(c);
@@ -869,11 +871,14 @@ function botaoFotos(n) {
 
 const textoBusca = (...partes) => normalizar(partes.join(' '));
 
+/** Código fixo (A01, S01, C001, E0001, I0001), dado pelo celular. */
+const vCodigo = n => n.codigo ? el('span', { class: 'codigo', text: n.codigo, title: 'Código' }) : null;
+
 function vArea(n, filtrando) {
   const setores = n.filhos || [];
-  return el('section', { class: 'area no', dataset: { id: n.id, busca: textoBusca(n.nome) } },
+  return el('section', { class: 'area no', dataset: { id: n.id, busca: textoBusca(n.nome, n.codigo) } },
     el('div', { class: 'linha' },
-      el('span', { class: 'rotulo', text: 'Área -' }), campoNome(n),
+      el('span', { class: 'rotulo', text: 'Área -' }), vCodigo(n), campoNome(n),
       el('div', { class: 'acoes' }, botaoAdicionar(n, 'setor'), botaoDuplicar(n), botaoApagar(n))),
     setores.map(s => vSetor(s, filtrando)),
     !setores.length && vazio('Nenhum setor ainda'));
@@ -881,9 +886,9 @@ function vArea(n, filtrando) {
 
 function vSetor(n, filtrando) {
   const conjuntos = n.filhos || [];
-  return el('section', { class: 'setor no', dataset: { id: n.id, busca: textoBusca(n.nome) } },
+  return el('section', { class: 'setor no', dataset: { id: n.id, busca: textoBusca(n.nome, n.codigo) } },
     el('div', { class: 'linha' },
-      el('span', { class: 'rotulo', text: 'Setor -' }), campoNome(n),
+      el('span', { class: 'rotulo', text: 'Setor -' }), vCodigo(n), campoNome(n),
       el('div', { class: 'acoes' }, botaoAdicionar(n, 'conjunto'), botaoDuplicar(n), botaoApagar(n))),
     conjuntos.map(c => vConjunto(c, filtrando)),
     !conjuntos.length && vazio('Nenhum conjunto ainda'));
@@ -892,7 +897,7 @@ function vSetor(n, filtrando) {
 function vConjunto(n, filtrando) {
   const aberto = filtrando || !app.fechados.has(n.id);
   const eqs = n.filhos || [];
-  return el('section', { class: `conjunto no${aberto ? '' : ' fechado'}`, dataset: { id: n.id, busca: textoBusca(n.nome) } },
+  return el('section', { class: `conjunto no${aberto ? '' : ' fechado'}`, dataset: { id: n.id, busca: textoBusca(n.nome, n.codigo) } },
     el('div', { class: 'cab-conjunto' },
       el('button', {
         class: 'abrir', type: 'button', 'aria-expanded': String(aberto),
@@ -900,6 +905,7 @@ function vConjunto(n, filtrando) {
       }, icone('seta')),
       el('div', { class: 'titulo' },
         el('span', { class: 'rotulo', text: 'Conjunto' }),
+        vCodigo(n),
         campoNome(n),
         el('span', {
           class: 'contagem',
@@ -913,9 +919,9 @@ function vConjunto(n, filtrando) {
 
 function vEquipamento(n, numero) {
   const itens = n.filhos || [];
-  return el('section', { class: 'equip no', dataset: { id: n.id, busca: textoBusca(n.nome) } },
+  return el('section', { class: 'equip no', dataset: { id: n.id, busca: textoBusca(n.nome, n.codigo) } },
     el('div', { class: 'linha' },
-      el('span', { class: 'rotulo', text: 'Equipamento:' }), el('span', { class: 'numero', text: `${numero} -` }), campoNome(n),
+      el('span', { class: 'rotulo', text: 'Equipamento:' }), el('span', { class: 'numero', text: `${numero} -` }), vCodigo(n), campoNome(n),
       el('div', { class: 'acoes' }, botaoFotos(n), botaoAdicionar(n, 'item'), botaoDuplicar(n), botaoApagar(n))),
     itens.map((it, i) => vItem(it, i + 1)),
     !itens.length && vazio('Nenhum item ainda'));
@@ -925,10 +931,10 @@ function vItem(n, numero) {
   const servicos = n.servicos || [];
   return el('section', {
     class: 'item no',
-    dataset: { id: n.id, busca: textoBusca(n.nome, ...servicos.flatMap(s => CAMPOS.map(([k]) => s[k] || ''))) },
+    dataset: { id: n.id, busca: textoBusca(n.nome, n.codigo, ...servicos.flatMap(s => [s.codigo, ...CAMPOS.map(([k]) => s[k] || '')])) },
   },
   el('div', { class: 'linha' },
-    el('span', { class: 'rotulo', text: 'Item -' }), el('span', { class: 'numero', text: `${numero}-` }), campoNome(n),
+    el('span', { class: 'rotulo', text: 'Item -' }), el('span', { class: 'numero', text: `${numero}-` }), vCodigo(n), campoNome(n),
     el('span', { class: 'parenteses', text: '(' }), campoQuantidade(n), el('span', { class: 'parenteses', text: ')' }),
     el('div', { class: 'acoes' },
       botaoFotos(n),
@@ -941,9 +947,11 @@ function vItem(n, numero) {
 function vServicos(item, servicos) {
   return el('table', { class: 'servicos' },
     el('thead', {}, el('tr', {},
+      el('th', { scope: 'col', class: 'cod', text: 'Cód.' }),
       CAMPOS.map(([, r]) => el('th', { scope: 'col', text: r })),
       el('th', { class: 'acao' }, el('span', { class: 'sr', text: 'Apagar' })))),
     el('tbody', {}, servicos.map(s => el('tr', { dataset: { id: s.id } },
+      el('td', { class: 'cod', 'data-rotulo': 'Cód.', text: s.codigo || '' }),
       CAMPOS.map(([k, r]) => el('td', { class: k, 'data-rotulo': r }, campo(s[k] || '', {
         chave: `${s.id}:${k}`, rotulo: `${r} (${s.servico || 'serviço'} de ${item.nome})`, classe: 'cel', lista: `sug-${k}`,
         aoSalvar: v => mudar({ t: 'campoServ', id: s.id, campo: k, valor: v }),
@@ -1151,8 +1159,12 @@ async function mostrarFotos(n) {
     grade.append(fig);
     try {
       const u = await enderecoFoto(nome);
+      // Mesmo nome que o app usa ao exportar: código do dono + código da foto.
+      const cod = (n.fotosCodigo || {})[nome];
+      const nomeArquivo = `${n.codigo || 'SEM-CODIGO'}_${cod || nome.replace(/\.jpg$/, '')}.jpg`;
       fig.append(el('a', { href: u, target: '_blank', rel: 'noopener', title: 'Abrir a foto inteira' },
-        el('img', { src: u, alt: `Foto de ${n.nome}` })));
+        el('img', { src: u, alt: `Foto de ${n.nome}` })),
+      el('figcaption', {}, el('a', { href: u, download: nomeArquivo, text: nomeArquivo, title: 'Baixar com este nome' })));
     } catch (e) {
       fig.append(el('p', { class: 'vazio', text: e.tipo === 'naoachou' ? 'Foto ainda não chegou à nuvem.' : 'Não consegui abrir.' }));
     }
