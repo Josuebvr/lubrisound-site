@@ -42,3 +42,7 @@ dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margi
 dt { color: var(--apagado); font-size: .9rem; }
 dd { margin: 0; overflow-wrap: anywhere; }
 .vazio { color: var(--apagado); }
+.fotos { margin-bottom: 18px; }
+.galeria { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; margin-bottom: 8px; }
+.galeria a { display: block; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: var(--superficie); }
+.galeria img { width: 100%; height: 100%; object-fit: cover; display: block; }
