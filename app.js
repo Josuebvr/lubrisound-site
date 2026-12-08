@@ -343,6 +343,7 @@ function copiarNo(no) {
     delete n.fotos;
     delete n.fotosCodigo;
     delete n.codigo; // o celular dá um código novo
+  delete n.tag;
     for (const s of n.servicos || []) { s.id = novoId(); delete s.codigo; }
     for (const f of n.filhos || []) renovar(f);
   };
@@ -872,11 +873,13 @@ function botaoFotos(n, eq) {
 const textoBusca = (...partes) => normalizar(partes.join(' '));
 
 /** Código fixo (A01, S01, C001, E0001, I0001), dado pelo celular. */
-const vCodigo = n => n.codigo ? el('span', { class: 'codigo', text: n.codigo, title: 'Código' }) : null;
+/** Tag da empresa, se tiver; senão o código gerado. */
+const tagOuCodigo = n => (n.tag || '').trim() || n.codigo || '';
+const vCodigo = n => tagOuCodigo(n) ? el('span', { class: 'codigo', text: tagOuCodigo(n), title: n.tag ? `Tag (código ${n.codigo || '-'})` : 'Código' }) : null;
 
 function vArea(n, filtrando) {
   const setores = n.filhos || [];
-  return el('section', { class: 'area no', dataset: { id: n.id, busca: textoBusca(n.nome, n.codigo) } },
+  return el('section', { class: 'area no', dataset: { id: n.id, busca: textoBusca(n.nome, n.codigo, n.tag) } },
     el('div', { class: 'linha' },
       el('span', { class: 'rotulo', text: 'Área -' }), vCodigo(n), campoNome(n),
       el('div', { class: 'acoes' }, botaoAdicionar(n, 'setor'), botaoDuplicar(n), botaoApagar(n))),
@@ -886,7 +889,7 @@ function vArea(n, filtrando) {
 
 function vSetor(n, filtrando) {
   const conjuntos = n.filhos || [];
-  return el('section', { class: 'setor no', dataset: { id: n.id, busca: textoBusca(n.nome, n.codigo) } },
+  return el('section', { class: 'setor no', dataset: { id: n.id, busca: textoBusca(n.nome, n.codigo, n.tag) } },
     el('div', { class: 'linha' },
       el('span', { class: 'rotulo', text: 'Setor -' }), vCodigo(n), campoNome(n),
       el('div', { class: 'acoes' }, botaoAdicionar(n, 'conjunto'), botaoDuplicar(n), botaoApagar(n))),
@@ -897,7 +900,7 @@ function vSetor(n, filtrando) {
 function vConjunto(n, filtrando) {
   const aberto = filtrando || !app.fechados.has(n.id);
   const eqs = n.filhos || [];
-  return el('section', { class: `conjunto no${aberto ? '' : ' fechado'}`, dataset: { id: n.id, busca: textoBusca(n.nome, n.codigo) } },
+  return el('section', { class: `conjunto no${aberto ? '' : ' fechado'}`, dataset: { id: n.id, busca: textoBusca(n.nome, n.codigo, n.tag) } },
     el('div', { class: 'cab-conjunto' },
       el('button', {
         class: 'abrir', type: 'button', 'aria-expanded': String(aberto),
@@ -919,7 +922,7 @@ function vConjunto(n, filtrando) {
 
 function vEquipamento(n, numero) {
   const itens = n.filhos || [];
-  return el('section', { class: 'equip no', dataset: { id: n.id, busca: textoBusca(n.nome, n.codigo) } },
+  return el('section', { class: 'equip no', dataset: { id: n.id, busca: textoBusca(n.nome, n.codigo, n.tag) } },
     el('div', { class: 'linha' },
       el('span', { class: 'rotulo', text: 'Equipamento:' }), el('span', { class: 'numero', text: `${numero} -` }), vCodigo(n), campoNome(n),
       el('div', { class: 'acoes' }, botaoFotos(n), botaoAdicionar(n, 'item'), botaoDuplicar(n), botaoApagar(n))),
@@ -931,7 +934,7 @@ function vItem(n, numero, eq) {
   const servicos = n.servicos || [];
   return el('section', {
     class: 'item no',
-    dataset: { id: n.id, busca: textoBusca(n.nome, n.codigo, ...servicos.flatMap(s => [s.codigo, ...CAMPOS.map(([k]) => s[k] || '')])) },
+    dataset: { id: n.id, busca: textoBusca(n.nome, n.codigo, n.tag, ...servicos.flatMap(s => [s.codigo, ...CAMPOS.map(([k]) => s[k] || '')])) },
   },
   el('div', { class: 'linha' },
     el('span', { class: 'rotulo', text: 'Item -' }), el('span', { class: 'numero', text: `${numero}-` }), vCodigo(n), campoNome(n),
@@ -1153,8 +1156,8 @@ async function olharPlano() {
  */
 function nomeFotoExportada(n, nome, eq) {
   const cod = (n.fotosCodigo || {})[nome] || nome.replace(/\.jpg$/, '');
-  const dono = n.codigo || 'SEM-CODIGO';
-  return eq ? `${eq.codigo || 'SEM-CODIGO'}_${dono}_${cod}.jpg` : `${dono}_GERAL_${cod}.jpg`;
+  const dono = tagOuCodigo(n) || 'SEM-CODIGO';
+  return eq ? `${tagOuCodigo(eq) || 'SEM-CODIGO'}_${dono}_${cod}.jpg` : `${dono}_GERAL_${cod}.jpg`;
 }
 
 async function mostrarFotos(n, eq) {
@@ -1199,7 +1202,7 @@ async function rotear() {
 function irParaCodigo(codigo) {
   const a = app.atual;
   if (!a) return;
-  const x = todos(a.doc).find(({ no }) => no.codigo === codigo || no.id === codigo);
+  const x = todos(a.doc).find(({ no }) => no.codigo === codigo || no.tag === codigo || no.id === codigo);
   if (!x) return avisar(`Não achei ${codigo} neste plano.`);
   let mudou = false;
   for (const { no } of todos(a.doc)) {
