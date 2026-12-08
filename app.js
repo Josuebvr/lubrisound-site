@@ -344,6 +344,7 @@ function copiarNo(no) {
     delete n.fotosCodigo;
     delete n.codigo; // o celular dá um código novo
   delete n.tag;
+  delete n.tagAuto;
     for (const s of n.servicos || []) { s.id = novoId(); delete s.codigo; }
     for (const f of n.filhos || []) renovar(f);
   };
@@ -463,6 +464,7 @@ function aplicar(doc, op, reaplicar = false) {
       if (op.campo === 'quantidade' && op.valor == null) delete a.no.quantidade;
       else a.no[op.campo] = op.valor;
       if (op.campo === 'quantidade') calcularVolumes(a.no);
+      if (op.campo === 'nome') delete a.no.tagAuto; // o celular gera de novo pelo nome novo
       return true;
     }
     case 'campoServ': {
@@ -873,9 +875,9 @@ function botaoFotos(n, eq) {
 const textoBusca = (...partes) => normalizar(partes.join(' '));
 
 /** Código fixo (A01, S01, C001, E0001, I0001), dado pelo celular. */
-/** Tag da empresa, se tiver; senão o código gerado. */
-const tagOuCodigo = n => (n.tag || '').trim() || n.codigo || '';
-const vCodigo = n => tagOuCodigo(n) ? el('span', { class: 'codigo', text: tagOuCodigo(n), title: n.tag ? `Tag (código ${n.codigo || '-'})` : 'Código' }) : null;
+/** Tag escrita, ou a gerada pelo nome no app (VENT.ESQ), ou o código. */
+const tagOuCodigo = n => (n.tag || '').trim() || n.tagAuto || n.codigo || '';
+const vCodigo = n => tagOuCodigo(n) ? el('span', { class: 'codigo', text: tagOuCodigo(n), title: (n.tag || n.tagAuto) ? `Tag (código ${n.codigo || '-'})` : 'Código' }) : null;
 
 function vArea(n, filtrando) {
   const setores = n.filhos || [];
