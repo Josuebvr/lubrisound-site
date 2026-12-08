@@ -127,12 +127,14 @@ function posicionarCirculos(marcas, W, H, r) {
   const postos = res.filter(Boolean);
   const setas = [];
   marcas.forEach((m, i) => { if (res[i]) for (const p of m.pontas) setas.push([[res[i].x, res[i].y], p]); });
-  // A área com quadrados marcados é onde está o equipamento: o círculo fica de fora.
+  // A área com quadrados marcados é onde está o equipamento, que costuma
+  // passar dos quadrados: o círculo fica de fora e com folga.
   const q = marcas.flatMap(m => m.retangulos);
   const area = q.length
-    ? [Math.min(...q.map(v => v[0])) - r * 0.5, Math.min(...q.map(v => v[1])) - r * 0.5,
-      Math.max(...q.map(v => v[2])) + r * 0.5, Math.max(...q.map(v => v[3])) + r * 0.5]
+    ? [Math.min(...q.map(v => v[0])), Math.min(...q.map(v => v[1])),
+      Math.max(...q.map(v => v[2])), Math.max(...q.map(v => v[3]))]
     : null;
+  const folga = r * 3;
   marcas.forEach((m, i) => {
     if (res[i]) return;
     const ax = media(m.pontas.map(p => p[0])), ay = media(m.pontas.map(p => p[1]));
@@ -143,7 +145,10 @@ function posicionarCirculos(marcas, W, H, r) {
         const x = ax + Math.cos(ang) * d * r, y = ay + Math.sin(ang) * d * r;
         if (x < margem || y < margem || x > W - margem || y > H - margem) continue;
         let custo = d * 0.6;
-        if (area && distRet(x, y, area) === 0) custo += 4;
+        if (area) {
+          const fora = distRet(x, y, area);
+          if (fora < folga) custo += ((folga - fora) / r) * 2.5;
+        }
         marcas.forEach((o, j) => {
           for (const q of o.retangulos) if (distRet(x, y, q) < r * (j === i ? 1.4 : 1.1)) custo += j === i ? 5 : 3;
         });

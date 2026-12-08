@@ -464,6 +464,7 @@ dialog.janela-editor {
   background: var(--fundo);
 }
 dialog.janela-editor[open] { display: flex; flex-direction: column; }
+html:has(dialog.janela-editor[open]) { overflow: hidden; }
 
 .cab-editor {
   display: flex;
