@@ -861,11 +861,11 @@ function botaoApagar(n) {
   }, icone('lixo'));
 }
 
-function botaoFotos(n) {
+function botaoFotos(n, eq) {
   const f = n.fotos || [];
   if (!f.length) return null;
   return el('button', {
-    class: 'icone', type: 'button', title: `Ver ${plural(f.length, 'foto', 'fotos')} de ${n.nome}`, onclick: () => mostrarFotos(n),
+    class: 'icone', type: 'button', title: `Ver ${plural(f.length, 'foto', 'fotos')} ${eq ? 'do item' : 'do equipamento'} ${n.nome}`, onclick: () => mostrarFotos(n, eq),
   }, icone('foto'), String(f.length));
 }
 
@@ -923,11 +923,11 @@ function vEquipamento(n, numero) {
     el('div', { class: 'linha' },
       el('span', { class: 'rotulo', text: 'Equipamento:' }), el('span', { class: 'numero', text: `${numero} -` }), vCodigo(n), campoNome(n),
       el('div', { class: 'acoes' }, botaoFotos(n), botaoAdicionar(n, 'item'), botaoDuplicar(n), botaoApagar(n))),
-    itens.map((it, i) => vItem(it, i + 1)),
+    itens.map((it, i) => vItem(it, i + 1, n)),
     !itens.length && vazio('Nenhum item ainda'));
 }
 
-function vItem(n, numero) {
+function vItem(n, numero, eq) {
   const servicos = n.servicos || [];
   return el('section', {
     class: 'item no',
@@ -937,7 +937,7 @@ function vItem(n, numero) {
     el('span', { class: 'rotulo', text: 'Item -' }), el('span', { class: 'numero', text: `${numero}-` }), vCodigo(n), campoNome(n),
     el('span', { class: 'parenteses', text: '(' }), campoQuantidade(n), el('span', { class: 'parenteses', text: ')' }),
     el('div', { class: 'acoes' },
-      botaoFotos(n),
+      botaoFotos(n, eq),
       el('button', { class: 'icone', type: 'button', title: `Acrescentar serviço em ${n.nome}`, onclick: () => adicionarServico(n) },
         icone('mais'), 'Serviço'),
       botaoDuplicar(n), botaoApagar(n))),
@@ -1147,9 +1147,19 @@ async function olharPlano() {
 
 /* =============================================================== fotos */
 
-async function mostrarFotos(n) {
+/**
+ * Mesmo nome que o app usa ao exportar: foto do equipamento inteiro
+ * "E0001_GERAL_F0003.jpg"; foto de um item "E0001_I0045_F0101.jpg".
+ */
+function nomeFotoExportada(n, nome, eq) {
+  const cod = (n.fotosCodigo || {})[nome] || nome.replace(/\.jpg$/, '');
+  const dono = n.codigo || 'SEM-CODIGO';
+  return eq ? `${eq.codigo || 'SEM-CODIGO'}_${dono}_${cod}.jpg` : `${dono}_GERAL_${cod}.jpg`;
+}
+
+async function mostrarFotos(n, eq) {
   const janela = $('#janela-fotos');
-  $('#titulo-fotos').textContent = `Fotos · ${n.nome}`;
+  $('#titulo-fotos').textContent = `Fotos ${eq ? 'do item' : 'do equipamento'} · ${n.nome}`;
   const grade = $('#grade-fotos');
   grade.replaceChildren();
   janela.showModal();
@@ -1159,9 +1169,7 @@ async function mostrarFotos(n) {
     grade.append(fig);
     try {
       const u = await enderecoFoto(nome);
-      // Mesmo nome que o app usa ao exportar: código do dono + código da foto.
-      const cod = (n.fotosCodigo || {})[nome];
-      const nomeArquivo = `${n.codigo || 'SEM-CODIGO'}_${cod || nome.replace(/\.jpg$/, '')}.jpg`;
+      const nomeArquivo = nomeFotoExportada(n, nome, eq);
       fig.append(el('a', { href: u, target: '_blank', rel: 'noopener', title: 'Abrir a foto inteira' },
         el('img', { src: u, alt: `Foto de ${n.nome}` })),
       el('figcaption', {}, el('a', { href: u, download: nomeArquivo, text: nomeArquivo, title: 'Baixar com este nome' })));
