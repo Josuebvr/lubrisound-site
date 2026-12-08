@@ -1179,9 +1179,35 @@ async function rotear() {
     mostrarTela('conectar');
     return;
   }
-  const m = /^#\/plano\/(.+)$/.exec(location.hash);
-  if (m) await abrirPlano(decodeURIComponent(m[1]));
-  else await abrirLista();
+  // "#/plano/<id>?e=E0012": o QR code da etiqueta abre já no equipamento.
+  const m = /^#\/plano\/([^?]+)(?:\?e=(.+))?$/.exec(location.hash);
+  if (m) {
+    await abrirPlano(decodeURIComponent(m[1]));
+    if (m[2]) irParaCodigo(decodeURIComponent(m[2]));
+  } else await abrirLista();
+}
+
+/** Abre o conjunto do nó com esse código, rola até ele e destaca. */
+function irParaCodigo(codigo) {
+  const a = app.atual;
+  if (!a) return;
+  const x = todos(a.doc).find(({ no }) => no.codigo === codigo || no.id === codigo);
+  if (!x) return avisar(`Não achei ${codigo} neste plano.`);
+  let mudou = false;
+  for (const { no } of todos(a.doc)) {
+    if (no.nivel === 'conjunto' && app.fechados.has(no.id) && JSON.stringify(no).includes(`"${x.no.id}"`)) {
+      app.fechados.delete(no.id);
+      mudou = true;
+    }
+  }
+  if (mudou) desenharPlano();
+  requestAnimationFrame(() => {
+    const e = document.querySelector(`[data-id="${CSS.escape(x.no.id)}"]`);
+    if (!e) return;
+    e.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    e.classList.add('destaque');
+    setTimeout(() => e.classList.remove('destaque'), 4000);
+  });
 }
 
 async function aoMudarEndereco() {

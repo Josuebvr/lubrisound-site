@@ -433,3 +433,6 @@ dialog::backdrop { background: #000a; }
   word-break: break-all;
 }
 #grade-fotos figcaption a { color: var(--azul-texto); }
+
+/* --------------------------------------- etiqueta QR: o nó lido fica em destaque */
+.no.destaque { outline: 3px solid var(--amarelo); outline-offset: 4px; border-radius: var(--raio); transition: outline-color .4s; }
