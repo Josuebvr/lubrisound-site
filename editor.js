@@ -101,8 +101,11 @@ function mudarGrade(celulas, de, para) {
 
 const media = v => v.reduce((s, x) => s + x, 0) / v.length;
 
-/** Raio do círculo do número, proporcional à foto. */
-const raioCirculo = (W, H, tam = 1) => Math.max(10, Math.round(Math.min(W, H) * 0.04 * tam));
+/** Raio do círculo do número, proporcional à foto (o círculo tem ~1/5 do lado menor). */
+const raioCirculo = (W, H, tam = 1) => Math.max(10, Math.round(Math.min(W, H) * 0.095 * tam));
+
+/** Grossura da seta, proporcional à foto (não ao círculo). */
+const larguraSeta = (W, H, tam = 1) => Math.max(2, Math.min(W, H) * 0.0064 * tam);
 
 function distRet(x, y, [x0, y0, x1, y1]) {
   return Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1));
@@ -206,7 +209,7 @@ function geometria(est) {
   }
   const centros = posicionarCirculos(lista, W, H, r);
   lista.forEach((m, i) => { m.centro = centros[i]; });
-  return { r, lw: Math.max(2, r * 0.16), marcas: lista };
+  return { r, lw: larguraSeta(W, H, est.tam), marcas: lista };
 }
 
 /** Setas vermelhas com contorno branco e círculos com o número, como nos planos impressos. */
@@ -255,12 +258,12 @@ function desenharMarcas(ctx, geo) {
     ctx.fillStyle = '#ffffff';
     ctx.fill();
     ctx.beginPath();
-    ctx.arc(x, y, r - lw * 0.45, 0, Math.PI * 2);
-    ctx.lineWidth = lw * 0.9;
+    ctx.arc(x, y, r - lw * 0.35, 0, Math.PI * 2);
+    ctx.lineWidth = lw * 0.7;
     ctx.strokeStyle = VERMELHO;
     ctx.stroke();
     const txt = String(m.numero);
-    ctx.font = `800 ${Math.round(r * (txt.length > 1 ? 0.95 : 1.15))}px system-ui, "Segoe UI", Arial, sans-serif`;
+    ctx.font = `500 ${Math.round(r * (txt.length > 1 ? 1.05 : 1.3))}px system-ui, "Segoe UI", Roboto, Arial, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
     const t = ctx.measureText(txt);
