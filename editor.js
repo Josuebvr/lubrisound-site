@@ -634,7 +634,7 @@ function circuloEm(e, x, y) {
   if (!g) return null;
   for (let i = g.marcas.length - 1; i >= 0; i--) {
     const m = g.marcas[i];
-    if (Math.hypot(m.centro.x - x, m.centro.y - y) <= g.r * 1.2) return m;
+    if (Math.hypot(m.centro.x - x, m.centro.y - y) <= g.r) return m;
   }
   return null;
 }
