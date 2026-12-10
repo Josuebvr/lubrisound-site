@@ -537,6 +537,27 @@ function aplicar(doc, op, reaplicar = false) {
       }
       return true;
     }
+    case 'marcarFoto': { // setas da foto, guardadas no plano (a foto não muda)
+      const a = acharNo(doc, op.id);
+      const fotos = a?.no.fotos || [];
+      const i = fotos.indexOf(op.foto);
+      if (i < 0) return false; // a foto saiu do plano no celular
+      let nome = op.foto;
+      if (op.original && op.original !== op.foto) {
+        // Cópia achatada pelo editor antigo: a original volta, com o mesmo código F.
+        nome = fotos[i] = op.original;
+        const cods = a.no.fotosCodigo;
+        if (cods && cods[op.foto] != null) {
+          cods[nome] = cods[op.foto];
+          delete cods[op.foto];
+        }
+        if (a.no.marcasFotos) delete a.no.marcasFotos[op.foto];
+      }
+      if (op.marcas) (a.no.marcasFotos ||= {})[nome] = structuredClone(op.marcas);
+      else if (a.no.marcasFotos) delete a.no.marcasFotos[nome];
+      if (a.no.marcasFotos && !Object.keys(a.no.marcasFotos).length) delete a.no.marcasFotos;
+      return true;
+    }
     default:
       return false;
   }
@@ -1207,14 +1228,36 @@ async function mostrarFotos(n, eq) {
     try {
       const f = await abrirFoto(nome);
       const nomeArquivo = nomeFotoExportada(n, nome, eq);
-      const editada = lerComentarioJpeg(f.bytes)?.marcas?.length > 0;
-      const grande = f.bytes.length > FOTO_MAX;
-      fig.append(el('a', { href: f.url, target: '_blank', rel: 'noopener', title: 'Abrir a foto inteira' },
-        el('img', { src: f.url, alt: `Foto de ${n.nome}` })),
+      // As setas ficam no plano: aqui são desenhadas por cima, sem mexer na foto.
+      const marcas = validarMarcas(n.marcasFotos?.[nome]);
+      const numeros = numerosDosItens(eq || n);
+      const comSetas = marcas ? await telaComSetas(f.bytes, marcas, numeros) : null;
+      const editada = comSetas?.tem || lerComentarioJpeg(f.bytes)?.marcas?.length > 0;
+      let ver = f.url;
+      if (comSetas?.tem) {
+        const b = await paraBlob(comSetas.canvas, 0.9);
+        ver = URL.createObjectURL(b);
+        setTimeout(() => URL.revokeObjectURL(ver), 10 * 60 * 1000);
+      }
+      if (vez !== fotosMostradas) return;
+      const baixar = async ev => {
+        ev.preventDefault();
+        try {
+          // Achatada e com até 300 KB só aqui, ao baixar.
+          const bytes = await fotoParaBaixar(f.bytes, marcas, numeros);
+          const url = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
+          el('a', { href: url, download: nomeArquivo }).click();
+          setTimeout(() => URL.revokeObjectURL(url), 60000);
+        } catch (err) {
+          tratarErro(err);
+        }
+      };
+      fig.append(el('a', { href: ver, target: '_blank', rel: 'noopener', title: 'Abrir a foto inteira' },
+        el('img', { src: ver, alt: `Foto de ${n.nome}` })),
       el('figcaption', {},
-        el('a', { href: f.url, download: nomeArquivo, text: nomeArquivo, title: 'Baixar com este nome' }),
+        el('a', { href: f.url, download: nomeArquivo, text: nomeArquivo, title: 'Baixar com este nome', onclick: baixar }),
         el('div', { class: 'info-foto' },
-          el('span', { class: grande ? 'grande' : '', text: kb(f.bytes.length), title: grande ? 'Mais de 300 KB' : null }),
+          el('span', { text: kb(f.bytes.length) }),
           editada && el('span', { class: 'editada', text: 'com setas' }),
           el('button', { class: 'botao', type: 'button', onclick: () => abrirEditor(n.id, eq?.id, nome) }, 'Editar'))));
     } catch (e) {

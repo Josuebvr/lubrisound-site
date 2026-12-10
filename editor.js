@@ -2,14 +2,17 @@
 
 /*
  * Editor de fotos do site. Marca os itens na foto com seta e número,
- * clicando nos quadrados da grade (como num captcha), e deixa a foto com no
- * máximo 300 KB.
+ * clicando nos quadrados da grade (como num captcha). O app do celular tem
+ * o mesmo editor (lib/marcas_foto.dart), com a mesma conta.
  *
- * A foto editada ganha um nome novo e entra no lugar da original no plano,
- * com o mesmo código F: os celulares baixam a nova sozinhos e a exportação
- * já sai editada. A original continua guardada na nuvem; as marcas vão
- * dentro do próprio JPEG (comentário "LUBRISOUND {...}"), para editar de
- * novo a partir da original, sem seta em cima de seta.
+ * As marcas ficam no plano (no.marcasFotos[foto] = { w, h, grade, tam,
+ * marcas }), separadas da foto, que continua a original e editável. Só ao
+ * baixar (aqui) ou exportar (no app) a foto é achatada, com as setas
+ * desenhadas, e reduzida para no máximo 300 KB.
+ *
+ * Fotos achatadas pela versão antiga deste editor têm as marcas num
+ * comentário do JPEG ("LUBRISOUND {...}", com a original): ao editar uma
+ * delas, a original volta para o plano e as marcas passam para o plano.
  *
  * Carregado antes do app.js: aqui em cima só há declarações.
  */
@@ -308,6 +311,61 @@ function lerComentarioJpeg(bytes) {
   return null;
 }
 
+/** Marcas guardadas no plano, conferidas (o plano pode ter vindo de outra versão). */
+function validarMarcas(m) {
+  if (!m || !(m.w >= 1) || !(m.h >= 1)) return null;
+  const grade = GRADES.includes(m.grade) ? m.grade : GRADE_PADRAO;
+  const { cols, rows } = tamanhoGrade(grade, m.w, m.h);
+  const marcas = [];
+  for (const x of Array.isArray(m.marcas) ? m.marcas : []) {
+    if (!x || typeof x.item !== 'string' || !Array.isArray(x.celulas)) continue;
+    const celulas = x.celulas.filter(i => Number.isInteger(i) && i >= 0 && i < cols * rows);
+    if (!celulas.length) continue;
+    const pos = Array.isArray(x.pos) && x.pos.length === 2 && x.pos.every(v => typeof v === 'number' && v >= 0 && v <= 1) ? x.pos : null;
+    marcas.push({ item: x.item, celulas, pos });
+  }
+  return {
+    w: Math.round(m.w), h: Math.round(m.h), grade,
+    tam: typeof m.tam === 'number' && m.tam >= 0.5 && m.tam <= 2 ? m.tam : 1,
+    marcas,
+  };
+}
+
+/** Número de cada item do equipamento (1, 2, 3… na ordem do plano). */
+const numerosDosItens = dono => new Map((dono?.filhos || []).map((x, i) => [x.id, i + 1]));
+
+/** Desenha as setas de [marcas] (do plano) por cima da foto já desenhada em ctx, com W×H. */
+function desenharSetasDoPlano(ctx, W, H, marcas, numeros) {
+  if (!marcas) return false;
+  const { cols, rows } = tamanhoGrade(marcas.grade, W, H);
+  const geo = geometria({
+    W, H, cols, rows, tam: marcas.tam,
+    marcas: marcas.marcas.filter(m => numeros.has(m.item))
+      .map(m => ({ item: m.item, numero: numeros.get(m.item), celulas: m.celulas, pos: m.pos })),
+  });
+  desenharMarcas(ctx, geo);
+  return geo.marcas.length > 0;
+}
+
+/** Foto com as setas desenhadas, numa tela do tamanho da foto. */
+async function telaComSetas(bytes, marcas, numeros) {
+  const img = await decodificar(bytes);
+  const c = document.createElement('canvas');
+  c.width = img.width;
+  c.height = img.height;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(img, 0, 0);
+  const tem = desenharSetasDoPlano(ctx, img.width, img.height, marcas, numeros);
+  return { canvas: c, tem };
+}
+
+/** A foto como sai ao baixar: achatada (com as setas) e com até 300 KB. */
+async function fotoParaBaixar(bytes, marcas, numeros) {
+  if (!marcas?.marcas.some(m => numeros.has(m.item)) && bytes.length <= FOTO_MAX) return bytes;
+  const { canvas } = await telaComSetas(bytes, marcas, numeros);
+  return jpegAte(canvas, FOTO_MAX);
+}
+
 /** Marcas lidas da foto, conferidas (a foto pode ter vindo de qualquer lugar). */
 function validarMeta(m) {
   if (!m || m.v !== 1 || typeof m.original !== 'string' || !NOME_FOTO.test(m.original)) return null;
@@ -365,11 +423,6 @@ async function jpegAte(canvas, limite) {
     return new Uint8Array(await melhor.arrayBuffer());
   }
   throw new Error('Não consegui deixar a foto com até 300 KB.');
-}
-
-async function jpegComMeta(canvas, meta) {
-  const comentario = new TextEncoder().encode(MARCA_JPEG + JSON.stringify(meta));
-  return comComentarioJpeg(await jpegAte(canvas, FOTO_MAX - comentario.length - 4), comentario);
 }
 
 const decodificar = bytes => createImageBitmap(new Blob([bytes]));
@@ -433,6 +486,7 @@ async function abrirEditor(idNo, idEq, nome) {
   const vez = ++aberturas;
   try {
     const atual = await abrirFoto(nome);
+    // Foto achatada pela versão antiga do editor: volta para a original.
     let meta = validarMeta(lerComentarioJpeg(atual.bytes));
     let base = atual;
     if (meta && meta.original !== nome) {
@@ -442,14 +496,15 @@ async function abrirEditor(idNo, idEq, nome) {
         if (err.tipo !== 'naoachou') throw err;
         meta = null; // a original sumiu: edita por cima desta
       }
-    }
+    } else meta = null;
+    if (!meta) meta = validarMarcas(n.marcasFotos?.[nome]);
     const img = await decodificar(base.bytes);
     if (!janela.open || ed || vez !== aberturas) return;
     const itens = (dono.filhos || []).map((x, i) => ({ id: x.id, nome: x.nome || 'Item', numero: i + 1 }));
     const grade = meta?.grade ?? GRADE_PADRAO;
     const { cols, rows } = tamanhoGrade(grade, img.width, img.height);
     ed = {
-      idNo, idEq, nome, original: meta ? meta.original : nome,
+      idNo, idEq, nome, original: meta?.original || nome,
       img, W: img.width, H: img.height, grade, cols, rows, tam: meta?.tam ?? 1,
       itens, marcas: new Map(), ativo: null, historico: [], mudou: false, verGrade: true,
       canvas, ctx: canvas.getContext('2d'), geo: null, gesto: null, salvando: false,
@@ -463,7 +518,7 @@ async function abrirEditor(idNo, idEq, nome) {
     canvas.width = ed.W;
     canvas.height = ed.H;
     $('#ver-grade').checked = true;
-    $('#info-editor').textContent = `${kb(atual.bytes.length)} → até ${kb(FOTO_MAX)}`;
+    $('#info-editor').textContent = '';
     $('#salvar-editor').disabled = false;
     ajustarTela();
     atualizarEditor();
@@ -694,28 +749,17 @@ async function salvarEdicao() {
   botao.textContent = 'Salvando…';
   $('#erro-editor').textContent = '';
   try {
-    const c = document.createElement('canvas');
-    c.width = e.W;
-    c.height = e.H;
-    const ctx = c.getContext('2d');
-    ctx.drawImage(e.img, 0, 0, e.W, e.H);
-    const geo = geometria(estadoGeometria(e));
-    desenharMarcas(ctx, geo);
-    const meta = {
-      v: 1, original: e.original, grade: e.grade, tam: e.tam,
-      marcas: geo.marcas.map(m => ({
-        item: m.item, numero: m.numero,
-        celulas: [...e.marcas.get(m.item).celulas].sort((a, b) => a - b),
-        pos: e.marcas.get(m.item).pos,
-      })),
+    // Só as marcas vão para o plano; a foto fica como está.
+    const marcas = e.itens.filter(it => e.marcas.get(it.id)?.celulas.size).map(it => {
+      const m = e.marcas.get(it.id);
+      return { item: it.id, celulas: [...m.celulas].sort((a, b) => a - b), ...(m.pos ? { pos: m.pos } : {}) };
+    });
+    const op = {
+      t: 'marcarFoto', id: e.idNo, foto: e.nome,
+      marcas: marcas.length ? { w: e.W, h: e.H, grade: e.grade, tam: e.tam, marcas } : null,
     };
-    const bytes = await jpegComMeta(c, meta);
-    const novo = `${novoId()}.jpg`;
-    await gravarFoto(novo, bytes);
-    guardarFotoAberta(novo, bytes);
-    if (!mudar({ t: 'trocarFoto', id: e.idNo, antes: e.nome, depois: novo }, true)) {
-      throw new ErroSite('Essa foto saiu do plano enquanto você editava.');
-    }
+    if (e.original !== e.nome) op.original = e.original;
+    if (!mudar(op, true)) throw new ErroSite('Essa foto saiu do plano enquanto você editava.');
     e.salvando = false;
     fecharEditor(true);
     const n = acharNo(app.atual.doc, e.idNo)?.no;
@@ -727,52 +771,6 @@ async function salvarEdicao() {
     e.salvando = false;
     botao.disabled = false;
     botao.textContent = 'Salvar';
-  }
-}
-
-/** Todas as fotos do plano com no máximo 300 KB (as maiores ganham versão menor no lugar). */
-async function reduzirFotosDoPlano() {
-  const a = app.atual;
-  if (!a) return;
-  const fotos = [];
-  for (const { no } of todos(a.doc)) for (const f of no.fotos || []) if (NOME_FOTO.test(f)) fotos.push({ id: no.id, nome: f });
-  if (!fotos.length) {
-    avisar('Este plano não tem fotos.');
-    return;
-  }
-  if (!confirm(`Deixar ${fotos.length === 1 ? 'a foto' : `as ${fotos.length} fotos`} deste plano com no máximo 300 KB?`)) return;
-  const botao = $('#reduzir-fotos');
-  botao.disabled = true;
-  let feitas = 0;
-  try {
-    for (const [i, f] of fotos.entries()) {
-      if (app.atual !== a) return;
-      status('salvando', `Reduzindo as fotos: ${i + 1} de ${fotos.length}`);
-      let foto;
-      try {
-        foto = await abrirFoto(f.nome);
-      } catch (err) {
-        if (err.tipo === 'naoachou') continue; // ainda não chegou à nuvem
-        throw err;
-      }
-      if (foto.bytes.length <= FOTO_MAX) continue;
-      const img = await decodificar(foto.bytes);
-      const c = document.createElement('canvas');
-      c.width = img.width;
-      c.height = img.height;
-      c.getContext('2d').drawImage(img, 0, 0);
-      const bytes = await jpegComMeta(c, validarMeta(lerComentarioJpeg(foto.bytes)) || { v: 1, original: f.nome, marcas: [] });
-      const novo = `${novoId()}.jpg`;
-      await gravarFoto(novo, bytes);
-      guardarFotoAberta(novo, bytes);
-      if (mudar({ t: 'trocarFoto', id: f.id, antes: f.nome, depois: novo })) feitas++;
-    }
-    avisar(feitas ? `${plural(feitas, 'foto reduzida', 'fotos reduzidas')} para até 300 KB.` : 'As fotos já têm até 300 KB.');
-  } catch (err) {
-    tratarErro(err);
-  } finally {
-    botao.disabled = false;
-    if (app.atual === a && !a.ops.length && !a.salvando) status('ok', 'Tudo salvo');
   }
 }
 
@@ -812,13 +810,12 @@ function ligarEditor() {
     }
   });
   new ResizeObserver(() => ajustarTela()).observe($('#palco-editor'));
-  $('#reduzir-fotos').addEventListener('click', reduzirFotosDoPlano);
 }
 
 // Só para os testes no Node (no navegador não existe "module").
 if (typeof module === 'object' && module.exports) {
   module.exports = {
     FOTO_MAX, tamanhoGrade, grupos, mudarGrade, raioCirculo, posicionarCirculos, geometria,
-    comComentarioJpeg, lerComentarioJpeg, validarMeta,
+    comComentarioJpeg, lerComentarioJpeg, validarMeta, validarMarcas, numerosDosItens,
   };
 }
